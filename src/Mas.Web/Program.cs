@@ -1,0 +1,99 @@
+using Mas.Core;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 2_000_000);
+// Invalid JSON values reach the error message below instead of an empty reply
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
+var app = builder.Build();
+
+// Wrong input becomes a clear message instead of a crash
+app.Use(async (context, next) =>
+{
+    try { await next(); }
+    catch (Exception ex) when (ex is ArgumentException or BadHttpRequestException or NullReferenceException)
+    {
+        context.Response.StatusCode = 400;
+        string message = ex is ArgumentException and not ArgumentNullException ? ex.Message : "Some values are missing or are not valid numbers.";
+        await context.Response.WriteAsJsonAsync(new { error = message });
+    }
+});
+app.UseDefaultFiles();
+// Always check for a newer page, so an update is never hidden by the browser cache
+app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = f => f.Context.Response.Headers.CacheControl = "no-cache" });
+
+app.MapGet("/api/sample", () => CsvData.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Hospital_Dataset.csv"))));
+app.MapPost("/api/csv", (TextInput q) => CsvData.Parse(q.Text ?? ""));
+app.MapPost("/api/analyse", (DataInput q) => Dataset.Analyse(q.Arrivals, q.Service));
+
+app.MapPost("/api/models", (ModelInput q) => new[]
+{
+    Try("M/M/1", () => QueuingModels.MM1(q.Lambda, q.Mu)),
+    Try("M/G/1", () => QueuingModels.MG1(q.Lambda, q.Mu, q.Cs)),
+    Try("G/G/1", () => QueuingModels.GG1(q.Lambda, q.Mu, q.Ca, q.Cs)),
+    Try("M/M/c", () => QueuingModels.MMc(q.Lambda, q.Mu, q.C)),
+    Try("M/G/c", () => QueuingModels.MGc(q.Lambda, q.Mu, q.C, q.Cs)),
+    Try("G/G/c", () => QueuingModels.GGc(q.Lambda, q.Mu, q.C, q.Ca, q.Cs)),
+});
+
+app.MapPost("/api/histogram", (HistInput q) => ChartData.Histogram(q.Data, q.Classes));
+app.MapPost("/api/curve", (ModelInput q) => ChartData.WaitCurve(q.Mu, q.Ca, q.Cs, q.C));
+
+app.MapPost("/api/chi", (ChiInput q) => q.Kind switch
+{
+    "uniform" => ChiSquare.Uniform(q.Data, q.A, q.B, q.Classes, q.Alpha),
+    "exponential" => ChiSquare.Exponential(q.Data, q.Upper ?? [], q.Alpha),
+    "normal" => ChiSquare.Normal(q.Data, q.Classes, q.Alpha),
+    "poisson" => ChiSquare.Poisson(Dataset.CountsPerInterval(q.Data, q.Interval), q.Classes - 1, q.Alpha),
+    _ => throw new ArgumentException("Unknown distribution."),
+});
+
+app.MapPost("/api/replay", (ReplayInput q) =>
+    q.Arrivals.Length <= Generator.MaxCustomers
+        ? Simulation.Run(q.Arrivals, q.Service, q.C, q.Opening)
+        : throw new ArgumentException("Too many customers."));
+
+app.MapPost("/api/simulate", (SimInput q) =>
+{
+    var draws = Generator.Generate(q.N, q.Arrival, q.Service, New(q.ArrivalLcg), New(q.ServiceLcg));
+    var result = Simulation.Run(draws.Select(d => d.Arrival).ToArray(), draws.Select(d => d.Service).ToArray(), q.C);
+    bool repeats = Generator.Repeats(draws);
+    int zeroTimes = Generator.ZeroTimes(draws, q.Arrival.Kind, q.Service.Kind);
+    return new { draws, result, repeats, zeroTimes };
+});
+
+app.MapPost("/api/compare", (SimInput q) =>
+{
+    double lambda = Formulas.Rate(q.Arrival.Mean), mu = Formulas.Rate(q.Service.Mean);
+    bool ma = q.Arrival.Kind == "poisson", ms = q.Service.Kind == "poisson";
+    double ca = ma ? 1 : q.Arrival.Cv, cs = ms ? 1 : q.Service.Cv;
+    // pick the model that matches the chosen time types
+    QueuingResult f = (ma, ms, q.C) switch
+    {
+        (true, true, 1) => QueuingModels.MM1(lambda, mu),
+        (true, false, 1) => QueuingModels.MG1(lambda, mu, cs),
+        (false, _, 1) => QueuingModels.GG1(lambda, mu, ca, cs),
+        (true, true, _) => QueuingModels.MMc(lambda, mu, q.C),
+        (true, false, _) => QueuingModels.MGc(lambda, mu, q.C, cs),
+        _ => QueuingModels.GGc(lambda, mu, q.C, ca, cs),
+    };
+    return new { model = f.Model, rows = Generator.Compare(f, q.Runs, q.N, q.Arrival, q.Service, q.ArrivalLcg, q.ServiceLcg) };
+});
+
+app.Run();
+
+static Lcg New(LcgSetting s) => new(s.Seed, s.A, s.C, s.M);
+
+static ModelAnswer Try(string name, Func<QueuingResult> run)
+{
+    try { return new(name, run(), null); }
+    catch (ArgumentException ex) { return new(name, null, ex.Message); }
+}
+
+record ModelAnswer(string Name, QueuingResult? Result, string? Error);
+record TextInput(string? Text);
+record HistInput(double[] Data, int Classes);
+record DataInput(double[] Arrivals, double[] Service);
+record ModelInput(double Lambda, double Mu, double Ca, double Cs, int C);
+record ChiInput(string Kind, double[] Data, double A, double B, int Classes, double[]? Upper, double Interval, double Alpha);
+record ReplayInput(double[] Arrivals, double[] Service, int C, double? Opening);
+record SimInput(int N, int C, int Runs, TimeSetting Arrival, TimeSetting Service, LcgSetting ArrivalLcg, LcgSetting ServiceLcg);

@@ -1,0 +1,29 @@
+# Compiled programs (rebuilt by RUN_SIMULATOR.bat / RUN.bat)
+*.exe
+*.pdb
+bin/
+obj/
+
+# Editors
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Claude Code personal settings
+.claude/
+
+# Archives
+*.zip
+
+# Office lock files, temp and OS files
+~$*
+*.tmp
+Thumbs.db
+Desktop.ini
+
+node_modules/
+.next/
+out/
+src/Mas.Web/wwwroot/
+publish/
