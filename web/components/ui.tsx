@@ -1,4 +1,5 @@
 "use client";
+// Small building blocks used on every tab: cards, input boxes, tables, number tiles.
 import { useEffect, useRef, type ReactNode } from "react";
 
 export function Card({ title, children }: { title: string; children: ReactNode }) {

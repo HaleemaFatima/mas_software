@@ -1,4 +1,5 @@
 "use client";
+// The loading screen shown while a calculation runs.
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 

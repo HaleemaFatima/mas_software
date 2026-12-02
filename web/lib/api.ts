@@ -1,3 +1,4 @@
+// Talks to the C# program, plus small helpers for numbers and times.
 // The UI only displays results. All calculations are done by the C# API.
 export type Data = { arrivals: number[]; service: number[] };
 export type Params = { lambda: number; mu: number; ca: number; cs: number; meanInterArrival: number; meanService: number };
@@ -7,11 +8,14 @@ export type Chi = {
   rows: { class: string; observed: number; expected: number; contribution: number }[];
   statistic: number; df: number; critical: number; pValue: number; acceptH0: boolean; lowExpected: boolean;
 };
-export type Customer = { id: number; arrival: number; start: number; service: number; end: number; wait: number; inSystem: number; server: number };
+export type Customer = { id: number; arrival: number; start: number; service: number; end: number; wait: number; inSystem: number; server: number; priority: number };
+export type PriorityStat = { priority: number; customers: number; wq: number; w: number };
+export type PriorityDraw = { customer: number; x: number; r: number; priority: number };
 export type Sim = {
   customers: Customer[];
   events: { time: number; type: string; customer: number; queueLength: number; busyServers: number }[];
   servers: { server: number; busy: number; idle: number; utilisation: number }[];
+  priorities: PriorityStat[];
   wq: number; w: number; lq: number; l: number; rho: number; duration: number;
 };
 export type Draw = { customer: number; xArrival: number; rArrival: number; gap: number; arrival: number; xService: number; rService: number; service: number };
@@ -19,10 +23,14 @@ export type Bin = { class: string; count: number };
 export type Curve = { rho: number; m: number; mg: number; gg: number };
 export type Compare = { model: string; rows: { measure: string; formula: number; simulation: number; halfWidth: number; differencePercent: number }[] };
 
+// "npm run dev" runs the screens on port 3000 and calls the C# program on 5199.
+// The built app is served by the C# program itself, so it uses the same address.
+const API = process.env.NODE_ENV === "development" ? "http://localhost:5199" : "";
+
 export async function api<T>(path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api/${path}`, body === undefined ? undefined : {
+    response = await fetch(`${API}/api/${path}`, body === undefined ? undefined : {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
   } catch {

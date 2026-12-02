@@ -1,3 +1,4 @@
+// The six queuing models (M/M/1, M/G/1, G/G/1, M/M/c, M/G/c, G/G/c), each with step-by-step working.
 namespace Mas.Core;
 
 // Results of a queuing model. Names match the course notes.

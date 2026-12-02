@@ -154,6 +154,9 @@ public static class Formulas
         return Math.Max(0, mean + cv * mean * z);
     }
 
+    // Priority from R:  1 + floor(R x levels)   (1 = highest priority)
+    public static int PriorityFromR(double r, int levels) => Math.Min(levels, 1 + (int)(r * levels));
+
     // ===== 6. Simulation =====
 
     // Wait = service start - arrival

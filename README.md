@@ -21,7 +21,7 @@ data -> chi-square test -> six queuing models -> simulation -> comparison
 | **Data** | Edit the table, upload or download CSV, see Lambda, Mu, Ca, Cs and histograms |
 | **Chi-square** | Test Poisson (times or counts), Uniform or Normal, with the full table |
 | **Models** | M/M/1, M/G/1, G/G/1, M/M/c, M/G/c, G/G/c with step-by-step working |
-| **Simulation** | LCG random numbers or dataset replay, customer table, event log, Gantt chart, graphs, animated replay |
+| **Simulation** | With or without priority; LCG random numbers or dataset replay; customer table, event log, Gantt chart, graphs (wait, inter-arrival vs time, turnaround, queue length), animated replay |
 | **Compare** | Simulation against the formula, with 95% confidence intervals |
 
 | Part | Technology |
@@ -120,10 +120,13 @@ src/
   Mas.Web/Program.cs     API; also serves the screens
   Mas.Tests/             Tests
 web/                     Next.js screens (display only)
-  app/page.tsx             The five screens
-  app/globals.css          Styles and animations
-  components/              Charts, Gantt, loading screen, tables
-  lib/api.ts               Calls to the API
+  app/page.tsx             Sidebar and tab switching only
+  app/globals.css          Colours, layout, animations
+  tabs/                    One file per screen: DataTab, ChiSquareTab, ModelsTab,
+                           SimulationTab, CompareTab, AboutTab (group members)
+  components/              Shared pieces: ui (boxes, tables), charts, gantt,
+                           loading screen, shared (settings, histogram)
+  lib/api.ts               Calls to the C# program
 gui/, console_version/   OLDER versions, kept for reference
 ```
 
@@ -133,7 +136,8 @@ gui/, console_version/   OLDER versions, kept for reference
 |---|---|
 | A formula | `Formulas.cs`. For queuing formulas, also its `Text...` and `Work...` lines, which the app shows |
 | A new model | Formula in `Formulas.cs`, model in `QueuingModels.cs`, `/api/models` in `Program.cs`, then a test |
-| A new random distribution | `Formulas.cs`, `Generator.cs`, `KINDS` in `page.tsx` |
+| A new random distribution | `Formulas.cs`, `Generator.cs`, `TIME_TYPES` in `components/shared.tsx` |
+| Group members | `MEMBERS` in `web/tabs/AboutTab.tsx` |
 | Default dataset | `data/Hospital_Dataset.csv` |
 | Loading screen time | `MIN_TIME` in `web/components/loading.tsx` |
 
@@ -175,7 +179,7 @@ records at the end of `Program.cs`.
 | M/G/c, G/G/c | Wq(M/M/c) x (Ca^2 + Cs^2) / 2, approximation (course notes) |
 | Random numbers | LCG: X(n+1) = (aX + c) mod m |
 | Times | Poisson (exponential times), Uniform, Normal |
-| DES | Event list, FCFS, one queue, c servers |
+| DES | Event list, one queue, c servers; FCFS or non-preemptive priority (1 = highest) |
 
 ### Deployment
 

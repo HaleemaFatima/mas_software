@@ -1,12 +1,18 @@
+// The C# web program. It does two jobs:
+//   1. serves the screens (files in wwwroot)
+//   2. answers /api/... requests by calling the calculations in Mas.Core
 using Mas.Core;
 
+// ===== Setup =====
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 2_000_000);
 // Invalid JSON values reach the error message below instead of an empty reply
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
+// Allows the development client (npm run dev, port 3000) to call this program
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("http://localhost:3000").AllowAnyHeader().AllowAnyMethod()));
 var app = builder.Build();
 
-// Wrong input becomes a clear message instead of a crash
+// ===== Error handling: wrong input becomes a clear message instead of a crash
 app.Use(async (context, next) =>
 {
     try { await next(); }
@@ -17,14 +23,19 @@ app.Use(async (context, next) =>
         await context.Response.WriteAsJsonAsync(new { error = message });
     }
 });
+// ===== Screens =====
+app.UseCors();
 app.UseDefaultFiles();
 // Always check for a newer page, so an update is never hidden by the browser cache
 app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = f => f.Context.Response.Headers.CacheControl = "no-cache" });
 
+// ===== Data =====
 app.MapGet("/api/sample", () => CsvData.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Hospital_Dataset.csv"))));
 app.MapPost("/api/csv", (TextInput q) => CsvData.Parse(q.Text ?? ""));
 app.MapPost("/api/analyse", (DataInput q) => Dataset.Analyse(q.Arrivals, q.Service));
 
+// ===== Queuing models =====
+// Each model answers on its own, so one unstable model does not hide the others
 app.MapPost("/api/models", (ModelInput q) => new[]
 {
     Try("M/M/1", () => QueuingModels.MM1(q.Lambda, q.Mu)),
@@ -35,9 +46,11 @@ app.MapPost("/api/models", (ModelInput q) => new[]
     Try("G/G/c", () => QueuingModels.GGc(q.Lambda, q.Mu, q.C, q.Ca, q.Cs)),
 });
 
+// ===== Graphs =====
 app.MapPost("/api/histogram", (HistInput q) => ChartData.Histogram(q.Data, q.Classes));
 app.MapPost("/api/curve", (ModelInput q) => ChartData.WaitCurve(q.Mu, q.Ca, q.Cs, q.C));
 
+// ===== Chi-square =====
 app.MapPost("/api/chi", (ChiInput q) => q.Kind switch
 {
     "uniform" => ChiSquare.Uniform(q.Data, q.A, q.B, q.Classes, q.Alpha),
@@ -47,20 +60,25 @@ app.MapPost("/api/chi", (ChiInput q) => q.Kind switch
     _ => throw new ArgumentException("Unknown distribution."),
 });
 
+// ===== Simulation =====
+// Replay: the dataset's own arrival and service times
 app.MapPost("/api/replay", (ReplayInput q) =>
     q.Arrivals.Length <= Generator.MaxCustomers
-        ? Simulation.Run(q.Arrivals, q.Service, q.C, q.Opening)
+        ? Simulation.Run(q.Arrivals, q.Service, q.C, q.Opening, PriorityList(q.Arrivals.Length, q.Priority))
         : throw new ArgumentException("Too many customers."));
 
+// Simulate: times from LCG random numbers
 app.MapPost("/api/simulate", (SimInput q) =>
 {
     var draws = Generator.Generate(q.N, q.Arrival, q.Service, New(q.ArrivalLcg), New(q.ServiceLcg));
-    var result = Simulation.Run(draws.Select(d => d.Arrival).ToArray(), draws.Select(d => d.Service).ToArray(), q.C);
+    var priorities = q.Priority == null ? null : Generator.Priorities(q.N, q.Priority);
+    var result = Simulation.Run(draws.Select(d => d.Arrival).ToArray(), draws.Select(d => d.Service).ToArray(), q.C, null, priorities?.Select(p => p.Priority).ToArray());
     bool repeats = Generator.Repeats(draws);
     int zeroTimes = Generator.ZeroTimes(draws, q.Arrival.Kind, q.Service.Kind);
-    return new { draws, result, repeats, zeroTimes };
+    return new { draws, result, repeats, zeroTimes, priorities };
 });
 
+// Compare: several simulation runs against the matching formula
 app.MapPost("/api/compare", (SimInput q) =>
 {
     double lambda = Formulas.Rate(q.Arrival.Mean), mu = Formulas.Rate(q.Service.Mean);
@@ -81,8 +99,15 @@ app.MapPost("/api/compare", (SimInput q) =>
 
 app.Run();
 
+// ===== Helpers and request formats =====
+
+// Priorities for the replay, or null when priority is off
+static int[]? PriorityList(int n, PrioritySetting? p) => p == null ? null : Generator.Priorities(n, p).Select(x => x.Priority).ToArray();
+
+// Builds an LCG from the settings sent by the screens
 static Lcg New(LcgSetting s) => new(s.Seed, s.A, s.C, s.M);
 
+// Runs one model; an error becomes a message instead of stopping the others
 static ModelAnswer Try(string name, Func<QueuingResult> run)
 {
     try { return new(name, run(), null); }
@@ -95,5 +120,5 @@ record HistInput(double[] Data, int Classes);
 record DataInput(double[] Arrivals, double[] Service);
 record ModelInput(double Lambda, double Mu, double Ca, double Cs, int C);
 record ChiInput(string Kind, double[] Data, double A, double B, int Classes, double[]? Upper, double Interval, double Alpha);
-record ReplayInput(double[] Arrivals, double[] Service, int C, double? Opening);
-record SimInput(int N, int C, int Runs, TimeSetting Arrival, TimeSetting Service, LcgSetting ArrivalLcg, LcgSetting ServiceLcg);
+record ReplayInput(double[] Arrivals, double[] Service, int C, double? Opening, PrioritySetting? Priority);
+record SimInput(int N, int C, int Runs, TimeSetting Arrival, TimeSetting Service, LcgSetting ArrivalLcg, LcgSetting ServiceLcg, PrioritySetting? Priority);

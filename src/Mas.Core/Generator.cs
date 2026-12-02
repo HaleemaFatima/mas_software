@@ -1,8 +1,12 @@
+// Makes random arrival and service times from LCG numbers, and runs simulation replications for Compare.
 namespace Mas.Core;
 
 // Kind is "poisson" (exponential times), "uniform" or "normal". Cv is not used by poisson.
 public record TimeSetting(string Kind, double Mean, double Cv);
 public record LcgSetting(long Seed, long A = 16807, long C = 0, long M = 2147483647);
+// Priority is optional: Levels = number of priority levels, Lcg = its own random stream
+public record PrioritySetting(int Levels, LcgSetting Lcg);
+public record PriorityDraw(int Customer, long X, double R, int Priority);
 public record DrawRow(int Customer, long XArrival, double RArrival, double Gap, double Arrival, long XService, double RService, double Service);
 
 // Replications uses the same streams continued, so each run gets fresh numbers
@@ -27,6 +31,21 @@ public static class Generator
             rows[i] = new(i + 1, xa, ra, gap, clock, xs, rs, Time(service, rs));
         }
         return rows;
+    }
+
+    // One priority per customer: R from its own LCG, then 1 + floor(R x levels)
+    public static PriorityDraw[] Priorities(int n, PrioritySetting p)
+    {
+        if (p.Levels < 2 || p.Levels > 10) throw new ArgumentException("Priority levels must be between 2 and 10.");
+        if (n < 1 || n > MaxCustomers) throw new ArgumentException($"Customers must be between 1 and {MaxCustomers}.");
+        var lcg = new Lcg(p.Lcg.Seed, p.Lcg.A, p.Lcg.C, p.Lcg.M);
+        var draws = new PriorityDraw[n];
+        for (int i = 0; i < n; i++)
+        {
+            var (_, x, r) = lcg.Next();
+            draws[i] = new(i + 1, x, r, Formulas.PriorityFromR(r, p.Levels));
+        }
+        return draws;
     }
 
     // How many normal times were below 0 and became 0

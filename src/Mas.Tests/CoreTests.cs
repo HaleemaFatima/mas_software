@@ -150,6 +150,49 @@ public class CoreTests
         Assert.Equal(new[] { 1, 2, 2, 1 }, r.Customers.Select(x => x.Server));
     }
 
+    [Fact]
+    public void Priority_HandWorked()
+    {
+        // one server; customer 3 arrives last but has priority 1, so it goes before customer 2
+        var r = Simulation.Run(new double[] { 0, 1, 2 }, new double[] { 5, 1, 1 }, 1, null, new[] { 3, 3, 1 });
+        Assert.Equal(new double[] { 0, 6, 5 }, r.Customers.Select(x => x.Start));
+        Assert.Equal(new[] { 1, 3 }, r.Priorities.Select(p => p.Priority));
+        Assert.Equal(4, r.Priorities.Single(p => p.Priority == 1).Wq + 1, 9);  // customer 3 waited 3
+    }
+
+    [Fact]
+    public void Priority_EqualOrOff_IsFcfs()
+    {
+        var fcfs = Simulation.Run(Arr, Svc, 2, 480);
+        var same = Simulation.Run(Arr, Svc, 2, 480, Enumerable.Repeat(2, Arr.Length).ToArray());
+        Assert.Equal(fcfs.Customers.Select(x => x.Start), same.Customers.Select(x => x.Start));
+        Assert.Empty(fcfs.Priorities);
+        Assert.Throws<ArgumentException>(() => Simulation.Run(Arr, Svc, 1, null, new int[3]));
+    }
+
+    [Fact]
+    public void Priority_FromR()
+    {
+        Assert.Equal(1, Formulas.PriorityFromR(0, 3)); Assert.Equal(2, Formulas.PriorityFromR(.5, 3));
+        Assert.Equal(3, Formulas.PriorityFromR(.9999, 3));
+        var p = Generator.Priorities(4500, new(3, new(12345)));
+        foreach (int level in new[] { 1, 2, 3 }) Assert.InRange(p.Count(x => x.Priority == level), 1400, 1600);
+        Assert.Throws<ArgumentException>(() => Generator.Priorities(10, new(1, new(1))));
+    }
+
+    [Fact]
+    public void Priority_HighWaitsLess_LongRun()
+    {
+        const int n = 5000; double t = 0;
+        Lcg ga = new(12345), gs = new(987654321);
+        double[] a = new double[n], s = new double[n];
+        for (int i = 0; i < n; i++) { a[i] = t += Formulas.ExponentialTime(10, ga.Next().R); s[i] = Formulas.ExponentialTime(8, gs.Next().R); }
+        var p = Generator.Priorities(n, new(3, new(555)));
+        var r = Simulation.Run(a, s, 1, null, p.Select(x => x.Priority).ToArray());
+        Assert.True(r.Priorities[0].Wq < r.Priorities[1].Wq && r.Priorities[1].Wq < r.Priorities[2].Wq);
+        Assert.Equal(Simulation.Run(a, s, 1).Customers.Sum(x => x.Service), r.Customers.Sum(x => x.Service), 6);
+    }
+
     [Theory, InlineData(1), InlineData(3)]
     public void Des_LongRun_AgreesWithFormula(int c)
     {

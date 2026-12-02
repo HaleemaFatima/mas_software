@@ -1,3 +1,4 @@
+// Works out Lambda, Mu, Ca and Cs from arrival and service times.
 using MathNet.Numerics.Statistics;
 
 namespace Mas.Core;
