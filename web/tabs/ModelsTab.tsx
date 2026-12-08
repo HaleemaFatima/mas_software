@@ -12,8 +12,8 @@ export function ModelsTab({ params }: { params: Params | null }) {
   const [form, setForm] = useState({
     lambda: short(params?.lambda ?? 0.1),
     mu: short(params?.mu ?? 0.125),
-    ca: short(params?.ca ?? 1),
-    cs: short(params?.cs ?? 1),
+    varianceA: short(((params?.ca ?? 1) / (params?.lambda ?? 0.1)) ** 2),
+    varianceS: short(((params?.cs ?? 1) / (params?.mu ?? 0.125)) ** 2),
     c: "2",
   });
   const [models, setModels] = useState<ModelAnswer[]>([]); // one answer per model
@@ -25,8 +25,13 @@ export function ModelsTab({ params }: { params: Params | null }) {
 
   async function run(auto = false) {
     try {
-      const request = { lambda: val(form.lambda, "Lambda"), mu: val(form.mu, "Mu"), ca: val(form.ca, "Ca"), cs: val(form.cs, "Cs"), c: whole(form.c, "Servers") };
-      const loading = ["Calculating queuing models", `Lambda = ${form.lambda}, Mu = ${form.mu}`, `Ca = ${form.ca}, Cs = ${form.cs}, servers = ${form.c}`, "M/M/1, M/G/1, G/G/1, M/M/c, M/G/c, G/G/c"];
+      const lambda = val(form.lambda, "Lambda");
+      const mu = val(form.mu, "Mu");
+      const varianceA = val(form.varianceA, "Arrival variance");
+      const varianceS = val(form.varianceS, "Service variance");
+      if (varianceA < 0 || varianceS < 0) throw new Error("Variances cannot be negative.");
+      const request = { lambda, mu, varianceA, varianceS, c: whole(form.c, "Servers") };
+      const loading = ["Calculating queuing models", `Lambda = ${form.lambda}, Mu = ${form.mu}`, `σa² = ${form.varianceA}, σs² = ${form.varianceS}, servers = ${form.c}`, "M/M/1, M/G/1, G/G/1, M/M/c, M/G/c, G/G/c"];
 
       await go(auto ? null : loading, async () => {
         const answers = await api<ModelAnswer[]>("models", request);
@@ -53,10 +58,11 @@ export function ModelsTab({ params }: { params: Params | null }) {
         <div className="row">
           <Field label="Lambda" value={form.lambda} onChange={set("lambda")} />
           <Field label="Mu (one server)" value={form.mu} onChange={set("mu")} />
-          <Field label="Ca" value={form.ca} onChange={set("ca")} />
-          <Field label="Cs" value={form.cs} onChange={set("cs")} />
+          <Field label="σa² (arrival variance)" value={form.varianceA} onChange={set("varianceA")} />
+          <Field label="σs² (service variance)" value={form.varianceS} onChange={set("varianceS")} />
           <Field label="Servers c (multi)" value={form.c} onChange={set("c")} />
         </div>
+        <p className="note">σ² is variance: the standard deviation squared.</p>
         {loader}
         <button onClick={() => run()}>Calculate</button>
         <ErrorBox text={error} />

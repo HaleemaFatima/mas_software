@@ -19,9 +19,17 @@ export type Sim = {
   wq: number; w: number; lq: number; l: number; rho: number; duration: number;
 };
 export type Draw = { customer: number; xArrival: number; rArrival: number; gap: number; arrival: number; xService: number; rService: number; service: number };
+export type TimeSetting = { kind: string; rate?: number; min?: number; max?: number; mean?: number; sd?: number; constant?: number };
+export type DistributionView = {
+  kind: string; discrete: boolean;
+  statistics: { mean: number; variance: number; standardDeviation: number; cv: number; cvSquared: number; rate: number };
+  rows: { interval: string; probability: number; cumulative: number; randomLower: number; randomUpper: number }[];
+  points: { x: number; density: number; cumulative: number }[];
+};
+export type Classification = { model: string; rho: number; formula: string; warning: string };
 export type Bin = { class: string; count: number };
 export type Curve = { rho: number; m: number; mg: number; gg: number };
-export type Compare = { model: string; rows: { measure: string; formula: number; simulation: number; halfWidth: number; differencePercent: number }[] };
+export type Compare = { model: string; warning: string; rows: { measure: string; formula: number; simulation: number; halfWidth: number; differencePercent: number }[] };
 
 // "npm run dev" runs the screens on port 3000 and calls the C# program on 5199.
 // The built app is served by the C# program itself, so it uses the same address.

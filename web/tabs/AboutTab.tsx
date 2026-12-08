@@ -2,17 +2,17 @@
 // About tab: the course, why the software is useful, a user manual, the group members and how it is built.
 import { Card } from "@/components/ui";
 
-// Group members (name and roll number). The page lists them in this order.
+// Group members in ascending roll-number order.
 const MEMBERS: { name: string; roll: string }[] = [
-  { name: "Sami Ullah", roll: "B23110006146" },
-  { name: "Muneeb Roshan", roll: "B23110006125" },
-  { name: "Arhum Roshan", roll: "B23110006017" },
-  { name: "Abdul Rehman", roll: "B23110006005" },
-  { name: "Muhammad Ali", roll: "B23110006087" },
   { name: "Aaisha Iqbal", roll: "B23110006001" },
+  { name: "Abdul Rehman", roll: "B23110006005" },
+  { name: "Arham Farooq", roll: "B23110006017" },
   { name: "Haleema Fatima", roll: "B23110006036" },
   { name: "Javeria Amir", roll: "B23110006049" },
   { name: "Layan Hassan", roll: "B23110006056" },
+  { name: "Muhammad Ali", roll: "B23110006087" },
+  { name: "Muneeb Roshan", roll: "B23110006125" },
+  { name: "Sami Ullah", roll: "B23110006146" },
 ];
 
 const initials = (name: string) => name.split(" ").map((w) => w[0]).join("").slice(0, 2);
@@ -27,7 +27,7 @@ export function AboutTab() {
         </p>
         <p className="note">
           It tests real customer data with the chi-square goodness-of-fit test, calculates six queuing models,
-          runs a discrete event simulation with LCG random numbers, and compares the simulation with the formulas.
+          runs a discrete event simulation with built-in random numbers, LCG, or recorded data, and compares the simulation with the formulas.
         </p>
         <div className="facts">
           <div><span>Course</span><b>Modeling and Simulation</b></div>
@@ -54,8 +54,8 @@ export function AboutTab() {
         <ol className="manual">
           <li><b>Data:</b> use the sample data, edit the table, or upload a CSV with ArrivalTime (HH:MM) and ServiceTime_Min. Click <b>Apply changes</b>. Lambda, Mu, Ca and Cs are calculated for you.</li>
           <li><b>Chi-square:</b> choose a distribution and the data to test, then click <b>Run test</b>. If the chi-square value is below the critical value, the data fits.</li>
-          <li><b>Models:</b> check Lambda, Mu, Ca, Cs and the number of servers, then click <b>Calculate</b>. Choose a model under <b>Show steps for</b> to see the working.</li>
-          <li><b>Simulation:</b> replay the dataset or use random numbers, choose servers and <b>with</b> or <b>without priority</b>, then click <b>Run simulation</b>. Press <b>Play simulation</b> to watch the Gantt chart.</li>
+          <li><b>Models:</b> enter Lambda, Mu, arrival variance, service variance and the number of servers, then click <b>Calculate</b>. Choose a model under <b>Show steps for</b> to see the working.</li>
+          <li><b>Simulation:</b> replay the dataset, use built-in random numbers, or use the seeded LCG. For generated times, choose each distribution and enter its parameters; statistics and CDF tables update automatically. Choose servers and priority, then click <b>Run simulation</b>.</li>
           <li><b>Compare:</b> choose the same settings and click <b>Compare</b> to check the simulation against the formula.</li>
         </ol>
         <p className="note">Tips: Rho must be below 1, or the queue grows forever. Use the same time unit, such as minutes, everywhere. More data gives a more reliable chi-square test.</p>

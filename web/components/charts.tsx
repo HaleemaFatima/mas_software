@@ -39,14 +39,14 @@ export function Bars({ data, x, series, label }: { data: Row[]; x: string; serie
   );
 }
 
-export function Lines({ data, x, y, label, step, format }: { data: Row[]; x: string; y: string; label: string; step?: boolean; format: (n: number) => string }) {
+export function Lines({ data, x, y, label, step, format, xLabel, yLabel }: { data: Row[]; x: string; y: string; label: string; step?: boolean; format: (n: number) => string; xLabel?: string; yLabel?: string }) {
   return (
     <Reveal label={label}>
       <ResponsiveContainer width="100%" height={260}>
         <LineChart data={data}>
           <CartesianGrid stroke="var(--line)" vertical={false} />
-          <XAxis dataKey={x} type="number" domain={["dataMin", "dataMax"]} tick={axis} tickFormatter={(v) => format(Number(v))} />
-          <YAxis tick={axis} width={48} />
+          <XAxis dataKey={x} type="number" domain={["dataMin", "dataMax"]} tick={axis} tickFormatter={(v) => format(Number(v))} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -5 } : undefined} height={xLabel ? 48 : undefined} />
+          <YAxis tick={axis} width={yLabel ? 64 : 48} label={yLabel ? { value: yLabel, angle: -90, position: "insideLeft" } : undefined} />
           <Tooltip contentStyle={tip} formatter={show} labelFormatter={(v) => `${x}: ${format(Number(v))}`} />
           <Line dataKey={y} type={step ? "stepAfter" : "linear"} stroke="var(--s1)" strokeWidth={2} dot={false} animationDuration={1100} />
         </LineChart>

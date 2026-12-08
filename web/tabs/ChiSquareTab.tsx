@@ -1,10 +1,10 @@
 "use client";
 // Chi-square tab: tests whether the data follows Poisson, Uniform or Normal.
-import { useState } from "react";
-import { api, num, val, whole, type Chi, type Data } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { api, num, val, whole, type Chi, type Data, type DistributionView } from "@/lib/api";
 import { Card, ErrorBox, Field, Select, Table, Tiles } from "@/components/ui";
 import { useLoading } from "@/components/loading";
-import { Bars } from "@/components/charts";
+import { Bars, Lines } from "@/components/charts";
 import { useRunOnOpen } from "@/components/shared";
 
 // "exponential" = Poisson times; "poisson" = Poisson counts
@@ -20,12 +20,22 @@ const NAMES: Record<string, string> = { exponential: "Poisson (exponential times
 const toNumbers = (text: string) => text.split(/[\s,;]+/).filter(Boolean).map(Number);
 
 export function ChiSquareTab({ data }: { data: Data }) {
-  const [form, setForm] = useState({ kind: "exponential", source: "gaps", paste: "", a: "5", b: "10", classes: "5", upper: "4, 9, 15", interval: "15", alpha: "0.05" });
+  const [form, setForm] = useState({ kind: "exponential", source: "gaps", paste: "", a: "5", b: "10", classes: "5", upper: "4, 9, 15", interval: "15", countRate: "3", alpha: "0.05" });
   const [result, setResult] = useState<Chi | null>(null);
+  const [countCdf, setCountCdf] = useState<DistributionView | null>(null);
   const [error, setError] = useState("");
   const { go, loader, id } = useLoading();
   const set = (key: keyof typeof form) => (value: string) => { setForm({ ...form, [key]: value }); setResult(null); };
   const kind = form.kind;
+  useEffect(() => {
+    if (kind !== "poisson") return;
+    let active = true;
+    Promise.resolve().then(() => val(form.countRate, "Poisson expected count"))
+      .then((rate) => api<DistributionView>("poisson-cdf", { rate }))
+      .then((view) => { if (active) setCountCdf(view); })
+      .catch(() => { if (active) setCountCdf(null); });
+    return () => { active = false; };
+  }, [kind, form.countRate]);
 
   // The values to test
   function chosenValues() {
@@ -78,6 +88,7 @@ export function ChiSquareTab({ data }: { data: Data }) {
           {kind === "exponential" && <Field label="Bin upper limits" value={form.upper} onChange={set("upper")} />}
           {kind !== "exponential" && <Field label="Bins" value={form.classes} onChange={set("classes")} />}
           {kind === "poisson" && <Field label="Interval (min)" value={form.interval} onChange={set("interval")} />}
+          {kind === "poisson" && <Field label="Expected count (λ) for CDF" value={form.countRate} onChange={set("countRate")} />}
           <Field label="Alpha" value={form.alpha} onChange={set("alpha")} />
         </div>
         {kind !== "poisson" && form.source === "paste" && (
@@ -87,6 +98,13 @@ export function ChiSquareTab({ data }: { data: Data }) {
         <button onClick={() => run()}>Run test</button>
         <ErrorBox text={error} />
       </Card>
+
+      {kind === "poisson" && countCdf && <Card title="Poisson count CDF (separate from duration sampling)">
+        <p className="note">Poisson describes counts during an interval. Exponential describes the time between events in a Poisson process.</p>
+        <Table head={["Value (x)", "P(X=x)", "F(x)", "Random lower", "Random upper"]} rows={countCdf.rows.map((r) => [r.interval, num(r.probability, 8), num(r.cumulative, 8), num(r.randomLower, 8), num(r.randomUpper, 8)])} />
+        <div className="grid2"><Card title="Probability mass function (PMF)"><Bars label="Poisson probability by count" data={countCdf.points.map((p) => ({ Count: p.x, Probability: p.density }))} x="Count" series={["Probability"]} /></Card>
+          <Card title="Cumulative distribution function (CDF)"><Lines label="Poisson cumulative probability by count" data={countCdf.points.map((p) => ({ Count: p.x, "F(x)": p.cumulative }))} x="Count" y="F(x)" step xLabel="Count" yLabel="F(x)" format={(n) => num(n, 0)} /></Card></div>
+      </Card>}
 
       {result && (
         <Card key={id} title="Result">

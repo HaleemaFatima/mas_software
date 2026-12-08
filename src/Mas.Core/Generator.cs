@@ -1,8 +1,9 @@
 // Makes random arrival and service times from LCG numbers, and runs simulation replications for Compare.
 namespace Mas.Core;
 
-// Kind is "poisson" (exponential times), "uniform" or "normal". Cv is not used by poisson.
-public record TimeSetting(string Kind, double Mean, double Cv);
+// Mean/Cv remain for older saved requests; new requests use native distribution parameters.
+public record TimeSetting(string Kind, double Mean = 0, double Cv = 0,
+    double? Rate = null, double? Min = null, double? Max = null, double? Sd = null, double? Constant = null);
 public record LcgSetting(long Seed, long A = 16807, long C = 0, long M = 2147483647);
 // Priority is optional: Levels = number of priority levels, Lcg = its own random stream
 public record PrioritySetting(int Levels, LcgSetting Lcg);
@@ -20,17 +21,48 @@ public static class Generator
     public static DrawRow[] Generate(int n, TimeSetting arrival, TimeSetting service, Lcg arrivalLcg, Lcg serviceLcg)
     {
         if (n < 1 || n > MaxCustomers) throw new ArgumentException($"Customers must be between 1 and {MaxCustomers}.");
+        var arrivalDistribution = DurationDistribution.From(arrival);
+        var serviceDistribution = DurationDistribution.From(service);
         var rows = new DrawRow[n];
         double clock = 0;
         for (int i = 0; i < n; i++)
         {
             var (_, xa, ra) = arrivalLcg.Next();
             var (_, xs, rs) = serviceLcg.Next();
-            double gap = Time(arrival, ra);
+            double gap = arrivalDistribution.Sample(ra);
             clock += gap;
-            rows[i] = new(i + 1, xa, ra, gap, clock, xs, rs, Time(service, rs));
+            rows[i] = new(i + 1, xa, ra, gap, clock, xs, rs, serviceDistribution.Sample(rs));
         }
         return rows;
+    }
+
+    // Built-in RNG streams remain independent of LCG and of priority assignment.
+    public static DrawRow[] GenerateRandom(int n, TimeSetting arrival, TimeSetting service, Random arrivalRng, Random serviceRng)
+    {
+        if (n < 1 || n > MaxCustomers) throw new ArgumentException($"Customers must be between 1 and {MaxCustomers}.");
+        var arrivalDistribution = DurationDistribution.From(arrival);
+        var serviceDistribution = DurationDistribution.From(service);
+        var rows = new DrawRow[n];
+        double clock = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double ra = arrivalRng.NextDouble(), rs = serviceRng.NextDouble();
+            double gap = arrivalDistribution.Sample(ra);
+            clock += gap;
+            rows[i] = new(i + 1, -1, ra, gap, clock, -1, rs, serviceDistribution.Sample(rs));
+        }
+        return rows;
+    }
+
+    public static PriorityDraw[] RandomPriorities(int n, int levels, Random rng)
+    {
+        if (levels < 2 || levels > 10) throw new ArgumentException("Priority levels must be between 2 and 10.");
+        if (n < 1 || n > MaxCustomers) throw new ArgumentException($"Customers must be between 1 and {MaxCustomers}.");
+        return Enumerable.Range(1, n).Select(i =>
+        {
+            double r = rng.NextDouble();
+            return new PriorityDraw(i, -1, r, Formulas.PriorityFromR(r, levels));
+        }).ToArray();
     }
 
     // One priority per customer: R from its own LCG, then 1 + floor(R x levels)
@@ -48,29 +80,13 @@ public static class Generator
         return draws;
     }
 
-    // How many normal times were below 0 and became 0
-    public static int ZeroTimes(DrawRow[] d, string arrivalKind, string serviceKind) =>
-        (arrivalKind == "normal" ? d.Count(x => x.Gap == 0) : 0) + (serviceKind == "normal" ? d.Count(x => x.Service == 0) : 0);
+    // Retained for the response contract; invalid negative Normal durations raise an error.
+    public static int ZeroTimes(DrawRow[] d, string arrivalKind, string serviceKind) => 0;
 
     // True when the LCG returned to a number it already gave (cycle shorter than the run)
     public static bool Repeats(DrawRow[] d) =>
         d.Select(x => x.XArrival).Distinct().Count() < d.Length || d.Select(x => x.XService).Distinct().Count() < d.Length;
 
-    static double Time(TimeSetting t, double r)
-    {
-        if (!(t.Mean >= 1e-6 && t.Mean <= 1e6)) throw new ArgumentException("Mean times must be between 0.000001 and 1,000,000.");
-        if (!(t.Cv >= 0 && t.Cv <= 100)) throw new ArgumentException("Ca and Cs must be between 0 and 100.");
-        switch (t.Kind)
-        {
-            case "poisson": return Formulas.ExponentialTime(t.Mean, r);
-            case "normal": return Formulas.NormalTime(t.Mean, t.Cv, r);
-            case "uniform":
-                double half = Formulas.UniformHalfWidth(t.Mean, t.Cv);
-                if (half > t.Mean) throw new ArgumentException("Uniform needs C of 0.577 or less, otherwise times would be negative.");
-                return Formulas.UniformTime(t.Mean - half, t.Mean + half, r);
-            default: throw new ArgumentException($"Unknown time type: {t.Kind}");
-        }
-    }
 
     // Runs the simulation several times and compares the averages with the formula
     public static Comparison[] Compare(QueuingResult formula, int runs, int n, TimeSetting arrival, TimeSetting service, LcgSetting la, LcgSetting ls)

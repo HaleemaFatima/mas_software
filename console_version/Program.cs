@@ -463,18 +463,22 @@ namespace HospitalQueuingModel
             Console.WriteLine();
 
             // =============================================================
-            // STEP 14: G/G/1 MODEL (Kingman approximation)
+            // STEP 14: G/G/1 MODEL (Marchal approximation)
             // =============================================================
             // G/G/1 means:
             //   G = arrivals follow a GENERAL distribution
             //   G = service also follows a GENERAL distribution
             //   1 = one server
-            // There is no exact formula for G/G/1, so we use the Kingman
-            // approximation, which is the standard method. It uses the
+            // There is no exact formula for G/G/1, so we use the Marchal
+            // approximation from the formula sheet. It uses the
             // variation of BOTH the arrivals (Ca) and the service times (Cs).
 
-            double wqGG1 = (rho / (1 - rho)) * (((ca * ca) + (cs * cs)) / 2) * (1 / mu);
-            double lqGG1 = lambda * wqGG1;
+            double rho2GG1 = rho * rho;
+            double ca2GG1 = ca * ca;
+            double cs2GG1 = cs * cs;
+            double lqGG1 = rho2GG1 * (1 + cs2GG1) * (ca2GG1 + rho2GG1 * cs2GG1)
+                           / (2 * (1 - rho) * (1 + rho2GG1 * cs2GG1));
+            double wqGG1 = lqGG1 / lambda;
             double wGG1 = wqGG1 + (1 / mu);
             double lGG1 = lambda * wGG1;
 
@@ -482,17 +486,20 @@ namespace HospitalQueuingModel
             Console.WriteLine("             STEP 14: G/G/1 MODEL (General Arrival + Service)         ");
             Console.WriteLine("=====================================================================");
             Console.WriteLine("G = general arrivals  |  G = general service  |  1 = one server");
-            Console.WriteLine("Uses the Kingman approximation (no exact formula exists for G/G/1).");
+            Console.WriteLine("Uses the Marchal approximation (no exact formula exists for G/G/1).");
             Console.WriteLine();
-            Console.WriteLine("Formula : Wq = (Rho / (1 - Rho)) * ((Ca^2 + Cs^2) / 2) * (1 / Mu)");
-            Console.WriteLine("Calculation = (" + Math.Round(rho, 4) + " / " + Math.Round(1 - rho, 4)
-                              + ") * ((" + Math.Round(ca * ca, 4) + " + " + Math.Round(cs * cs, 4)
-                              + ") / 2) * " + Math.Round(1 / mu, 4));
-            Console.WriteLine("Wq = " + Math.Round(wqGG1, 4) + " minutes");
+            Console.WriteLine("Formula : Lq = Rho^2 * (1 + Cs^2) * (Ca^2 + Rho^2 * Cs^2)");
+            Console.WriteLine("               / (2 * (1 - Rho) * (1 + Rho^2 * Cs^2))");
+            Console.WriteLine("Calculation = " + Math.Round(rho2GG1, 6) + " * (1 + "
+                              + Math.Round(cs2GG1, 6) + ") * (" + Math.Round(ca2GG1, 6)
+                              + " + " + Math.Round(rho2GG1, 6) + " * " + Math.Round(cs2GG1, 6)
+                              + ") / (2 * (1 - " + Math.Round(rho, 6) + ") * (1 + "
+                              + Math.Round(rho2GG1, 6) + " * " + Math.Round(cs2GG1, 6) + "))");
+            Console.WriteLine("Lq = " + Math.Round(lqGG1, 4) + " patients");
             Console.WriteLine();
-            Console.WriteLine("Formula : Lq = Lambda * Wq");
-            Console.WriteLine("Lq = " + Math.Round(lambda, 6) + " * " + Math.Round(wqGG1, 4)
-                              + " = " + Math.Round(lqGG1, 4) + " patients");
+            Console.WriteLine("Formula : Wq = Lq / Lambda");
+            Console.WriteLine("Wq = " + Math.Round(lqGG1, 4) + " / " + Math.Round(lambda, 6)
+                              + " = " + Math.Round(wqGG1, 4) + " minutes");
             Console.WriteLine();
             Console.WriteLine("Formula : W = Wq + (1 / Mu)");
             Console.WriteLine("W  = " + Math.Round(wqGG1, 4) + " + " + Math.Round(1 / mu, 4)

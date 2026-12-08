@@ -23,6 +23,7 @@ const TABS: Record<string, string> = {
 
 // The data is kept in the browser, so edits survive a page reload
 const SAVED_DATA = "mas-data";
+const SAVED_THEME = "mas-theme";
 
 function loadSavedData(): Data | null {
   try {
@@ -39,6 +40,19 @@ export default function Home() {
   const [data, setData] = useState<Data | null>(null);       // arrival and service times
   const [params, setParams] = useState<Params | null>(null); // Lambda, Mu, Ca, Cs from the data
   const [error, setError] = useState("");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(SAVED_THEME) === "dark") {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch { /* storage may be blocked */ }
+  }, []);
+
+  function toggleTheme() {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem(SAVED_THEME, next); } catch { /* storage may be blocked */ }
+  }
 
   // Called whenever the data changes: save it and recalculate the parameters
   async function changeData(next: Data) {
@@ -85,6 +99,9 @@ export default function Home() {
             </button>
           ))}
         </nav>
+        <button className="theme-toggle" onClick={toggleTheme} aria-label="Toggle light and dark mode">
+          <span className="to-dark">Dark mode</span><span className="to-light">Light mode</span>
+        </button>
       </aside>
 
       <main>

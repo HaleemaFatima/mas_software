@@ -3,15 +3,15 @@ REM ============================================================
 REM  Queuing Model Simulator - graphical version
 REM
 REM  Just double-click this file.
-REM  If QueuingSimulator.exe will not start, this script rebuilds
+REM  If QueuingSimulatorSheet.exe will not start, this script rebuilds
 REM  it from the source files using the C# compiler that is
 REM  already inside Windows.
 REM ============================================================
 title Queuing Model Simulator
 cd /d "%~dp0"
 
-if exist "%~dp0QueuingSimulator.exe" (
-    start "" "%~dp0QueuingSimulator.exe"
+if exist "%~dp0QueuingSimulatorSheet.exe" (
+    start "" "%~dp0QueuingSimulatorSheet.exe"
     exit /b
 )
 
@@ -34,7 +34,7 @@ if not exist "%WPF%\PresentationFramework.dll" set WPF=%WINDIR%\Microsoft.NET\Fr
 
 echo Compiler : %CSC%
 echo Building ...
-"%CSC%" /nologo /target:winexe /out:"%~dp0QueuingSimulator.exe" ^
+"%CSC%" /nologo /target:winexe /out:"%~dp0QueuingSimulatorSheet.exe" ^
   /r:"%WPF%\PresentationFramework.dll" ^
   /r:"%WPF%\PresentationCore.dll" ^
   /r:"%WPF%\WindowsBase.dll" ^
@@ -44,7 +44,7 @@ echo Building ...
 if errorlevel 1 goto buildfail
 
 echo Build successful.
-start "" "%~dp0QueuingSimulator.exe"
+start "" "%~dp0QueuingSimulatorSheet.exe"
 exit /b
 
 :nodotnet

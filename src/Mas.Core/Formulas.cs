@@ -146,13 +146,9 @@ public static class Formulas
     // Uniform with this mean and CV:  half width = sqrt(3) CV mean
     public static double UniformHalfWidth(double mean, double cv) => Math.Sqrt(3) * cv * mean;
 
-    // Normal time:  mean + sd Z,  sd = CV mean.  Z comes from R (Math.NET library).
-    // A time cannot be negative, so values below 0 become 0.
+    // Legacy mean/CV entry point; samples the same ordinary normal as the distribution engine.
     public static double NormalTime(double mean, double cv, double r)
-    {
-        double z = Normal.InvCDF(0, 1, Math.Clamp(r, 1e-12, 1 - 1e-12));
-        return Math.Max(0, mean + cv * mean * z);
-    }
+        => DurationDistribution.From(new TimeSetting("normal", mean, cv)).Sample(r);
 
     // Priority from R:  1 + floor(R x levels)   (1 = highest priority)
     public static int PriorityFromR(double r, int levels) => Math.Min(levels, 1 + (int)(r * levels));

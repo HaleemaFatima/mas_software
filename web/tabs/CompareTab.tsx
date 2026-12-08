@@ -44,6 +44,8 @@ export function CompareTab({ params }: { params: Params | null }) {
 
       {result && (
         <Card key={id} title={`Result for ${result.model}`}>
+          {result.warning && <p className="error" role="alert">{result.warning}</p>}
+          {result.rows.length > 0 && <>
           <Table
             head={["Measure", "Formula", "Simulation", "95% interval", "Difference"]}
             rows={result.rows.map((x) => [x.measure, num(x.formula), num(x.simulation), `${num(x.simulation - x.halfWidth)} to ${num(x.simulation + x.halfWidth)}`, num(x.differencePercent, 2) + " %"])}
@@ -54,7 +56,8 @@ export function CompareTab({ params }: { params: Params | null }) {
             x="Measure"
             series={["Formula", "Simulation"]}
           />
-          <p className="note">Each run starts empty, so short runs can differ from the long-run formula. G/G models use approximate formulas. Normal times below 0 become 0, which shifts results when Ca or Cs is large.</p>
+          <p className="note">Each run starts empty, so short runs can differ from the long-run formula. General models use approximate formulas. A negative Normal duration produces a validation error.</p>
+          </>}
         </Card>
       )}
     </>

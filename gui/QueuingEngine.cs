@@ -3,7 +3,7 @@ using System;
 namespace QueuingSimulator
 {
     // =================================================================
-    //  QueuingEngine - all the mathematics of the four queuing models
+    //  QueuingEngine - all the mathematics of the six queuing models
     //
     //  This file contains NO user-interface code at all. It only does
     //  the calculations, so the formulas are easy to find and check.
@@ -39,7 +39,7 @@ namespace QueuingSimulator
     {
         /// <summary>
         /// Runs the chosen model and returns every performance measure.
-        /// modelKey is one of: "MM1", "MG1", "GG1", "MMC".
+        /// modelKey is one of: "MM1", "MG1", "GG1", "MMC", "MGC", "GGC".
         /// </summary>
         public static QueuingResult Calculate(string modelKey, double lambda, double mu,
                                               int servers, double ca, double cs)
@@ -79,6 +79,8 @@ namespace QueuingSimulator
                 case "MG1": return CalculateMG1(r);
                 case "GG1": return CalculateGG1(r);
                 case "MMC": return CalculateMMC(r);
+                case "MGC": return CalculateGeneralC(r, true);
+                case "GGC": return CalculateGeneralC(r, false);
                 default:
                     r.ErrorMessage = "Unknown model: " + modelKey;
                     return r;
@@ -219,9 +221,10 @@ namespace QueuingSimulator
         }
 
         // =============================================================
-        //  G/G/1  -  Kingman approximation
+        //  G/G/1  -  Marchal approximation (formula sheet)
         //  GENERAL arrivals, GENERAL service, one server.
-        //      Wq = (Rho / (1 - Rho)) x ((Ca^2 + Cs^2) / 2) x (1 / Mu)
+        //      Lq = Rho^2 (1 + Cs^2)(Ca^2 + Rho^2 Cs^2)
+        //           / (2 (1 - Rho)(1 + Rho^2 Cs^2))
         //  When Ca = Cs = 1 this gives exactly the same answer as M/M/1.
         // =============================================================
         private static QueuingResult CalculateGG1(QueuingResult r)
@@ -240,12 +243,13 @@ namespace QueuingSimulator
             }
 
             r.IsStable = true;
-            double meanService = 1 / r.Mu;
-            double variability = ((r.Ca * r.Ca) + (r.Cs * r.Cs)) / 2;
-
-            r.Wq = (r.Rho / (1 - r.Rho)) * variability * meanService;
-            r.Lq = r.Lambda * r.Wq;
-            r.W = r.Wq + meanService;
+            double rho2 = r.Rho * r.Rho;
+            double ca2 = r.Ca * r.Ca;
+            double cs2 = r.Cs * r.Cs;
+            r.Lq = rho2 * (1 + cs2) * (ca2 + rho2 * cs2)
+                   / (2 * (1 - r.Rho) * (1 + rho2 * cs2));
+            r.Wq = r.Lq / r.Lambda;
+            r.W = r.Wq + 1 / r.Mu;
             r.L = r.Lambda * r.W;
             r.IdleTime = 1 - r.Rho;
             r.P0 = 1 - r.Rho;
@@ -256,20 +260,17 @@ namespace QueuingSimulator
                 "    Formula :  Rho = Lambda / Mu",
                 "    Result  :  Rho = " + F(r.Rho, 6) + "   (" + F(r.Rho * 100, 2) + " %)",
                 "",
-                "STEP 2  -  Variability factor",
-                "    Formula :  (Ca^2 + Cs^2) / 2",
-                "    Working :  (" + F(r.Ca * r.Ca, 4) + " + " + F(r.Cs * r.Cs, 4) + ") / 2",
-                "    Result  :  " + F(variability, 6),
+                "STEP 2  -  Squared coefficients of variation",
+                "    Result  :  Ca^2 = " + F(ca2, 6) + ", Cs^2 = " + F(cs2, 6),
                 "",
-                "STEP 3  -  Wq   (Kingman approximation)",
-                "    Formula :  Wq = (Rho / (1 - Rho)) x ((Ca^2 + Cs^2) / 2) x (1 / Mu)",
-                "    Working :  " + F(r.Rho / (1 - r.Rho), 4) + " x " + F(variability, 4)
-                              + " x " + F(meanService, 4),
-                "    Result  :  Wq = " + F(r.Wq, 4) + " time units",
-                "",
-                "STEP 4  -  Lq",
-                "    Formula :  Lq = Lambda x Wq",
+                "STEP 3  -  Lq   (Marchal approximation)",
+                "    Formula :  Lq = Rho^2 (1+Cs^2)(Ca^2+Rho^2 Cs^2)",
+                "                   / (2 (1-Rho)(1+Rho^2 Cs^2))",
                 "    Result  :  Lq = " + F(r.Lq, 4) + " customers",
+                "",
+                "STEP 4  -  Wq",
+                "    Formula :  Wq = Lq / Lambda",
+                "    Result  :  Wq = " + F(r.Wq, 4) + " time units",
                 "",
                 "STEP 5  -  W",
                 "    Formula :  W = Wq + (1 / Mu)",
@@ -279,7 +280,7 @@ namespace QueuingSimulator
                 "    Formula :  L = Lambda x W        (Little's Law)",
                 "    Result  :  L = " + F(r.L, 4) + " customers",
                 "",
-                "NOTE: G/G/1 has no exact formula, so this is the standard Kingman",
+                "NOTE: G/G/1 has no exact formula, so this uses the Marchal",
                 "      approximation. With Ca = Cs = 1 it matches M/M/1 exactly."
             };
             return r;
@@ -373,6 +374,59 @@ namespace QueuingSimulator
                 "    Result  :  L = " + F(r.L, 4) + " customers",
                 "",
                 "NOTE: With c = 1 this model reduces exactly to M/M/1."
+            };
+            return r;
+        }
+
+        // M/G/c and G/G/c use the M/M/c queue length scaled by the
+        // arrival and service variability factor. These are approximations.
+        private static QueuingResult CalculateGeneralC(QueuingResult r, bool markovianArrivals)
+        {
+            r.Ca = markovianArrivals ? 1 : r.Ca;
+            CalculateMMC(r);
+            r.ModelName = (markovianArrivals ? "M/G/" : "G/G/") + r.Servers;
+            if (!r.IsStable) return r;
+
+            double lqMMc = r.Lq;
+            double variability = (r.Ca * r.Ca + r.Cs * r.Cs) / 2;
+            r.Lq = lqMMc * variability;
+            r.Wq = r.Lq / r.Lambda;
+            r.W = r.Wq + 1 / r.Mu;
+            r.L = r.Lambda * r.W;
+
+            // P0 and Erlang C are exact only for M/M/c.
+            r.P0 = double.NaN;
+            r.ErlangC = double.NaN;
+            r.Steps = new string[]
+            {
+                "STEP 1  -  Server Utilisation (Rho)",
+                "    Formula :  Rho = Lambda / (c x Mu)",
+                "    Result  :  Rho = " + F(r.Rho, 6),
+                "",
+                "STEP 2  -  M/M/c reference queue length",
+                "    Result  :  Lq(M/M/c) = " + F(lqMMc, 6),
+                "",
+                "STEP 3  -  Variability factor",
+                "    Formula :  (Ca^2 + Cs^2) / 2",
+                "    Working :  (" + F(r.Ca, 4) + "^2 + " + F(r.Cs, 4) + "^2) / 2",
+                "    Result  :  " + F(variability, 6),
+                "",
+                "STEP 4  -  Lq   (multi-server approximation)",
+                "    Formula :  Lq = Lq(M/M/c) x (Ca^2 + Cs^2) / 2",
+                "    Working :  " + F(lqMMc, 6) + " x " + F(variability, 6),
+                "    Result  :  Lq = " + F(r.Lq, 4) + " customers",
+                "",
+                "STEP 5  -  Wq",
+                "    Formula :  Wq = Lq / Lambda",
+                "    Result  :  Wq = " + F(r.Wq, 4) + " time units",
+                "",
+                "STEP 6  -  W",
+                "    Formula :  W = Wq + (1 / Mu)",
+                "    Result  :  W = " + F(r.W, 4) + " time units",
+                "",
+                "STEP 7  -  L",
+                "    Formula :  L = Lambda x W",
+                "    Result  :  L = " + F(r.L, 4) + " customers"
             };
             return r;
         }

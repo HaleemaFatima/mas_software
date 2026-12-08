@@ -20,7 +20,7 @@ models here have one server (one doctor).
 |-------|-----------------|-----------------|--------------|
 | **M/M/1** | Markovian (exponential) | Markovian (exponential) | Standard M/M/1 |
 | **M/G/1** | Markovian (exponential) | General (any distribution) | Pollaczek-Khinchine |
-| **G/G/1** | General (any distribution) | General (any distribution) | Kingman approximation |
+| **G/G/1** | General (any distribution) | General (any distribution) | Marchal approximation |
 
 **Markovian** means completely random, following an exponential distribution.
 **General** means the data can have any shape, so the model uses the REAL variance
@@ -219,20 +219,19 @@ L  = Lambda * W        = 0.097436 * 46.0803 = 4.4899 patients
 **G** = general arrivals | **G** = general service | **1** = one server
 
 This model assumes nothing at all. It uses the real variation of **both** arrivals and
-service. There is no exact formula for G/G/1, so we use the **Kingman approximation**.
+service. There is no exact formula for G/G/1, so we use the **Marchal approximation**.
 
 ```
-Wq = (Rho / (1 - Rho)) * ((Ca^2 + Cs^2) / 2) * (1 / Mu)
-   = (0.8818 / 0.1182) * ((0.5115 + 0.0970) / 2) * 9.05
-   = 7.4598 * 0.3042 * 9.05
-   = 20.5386 minutes  (0.34 hours)
+Lq = Rho^2 * (1 + Cs^2) * (Ca^2 + Rho^2 * Cs^2)
+     / (2 * (1 - Rho) * (1 + Rho^2 * Cs^2))
+   = 1.9690 patients
 
-Lq = Lambda * Wq       = 0.097436 * 20.5386 = 2.0012 patients
-W  = Wq + (1 / Mu)     = 20.5386 + 9.05     = 29.5886 minutes  (0.49 hours)
-L  = Lambda * W        = 0.097436 * 29.5886 = 2.8830 patients
+Wq = Lq / Lambda       = 20.2077 minutes  (0.34 hours)
+W  = Wq + (1 / Mu)     = 29.2577 minutes  (0.49 hours)
+L  = Lambda * W        = 2.8507 patients
 ```
 
-> Wq dropped again to **20.54** minutes, because the arrivals are also more regular than
+> Wq dropped again to **20.21** minutes, because the arrivals are also more regular than
 > the earlier models assumed (Ca = 0.7152, not 1).
 
 ---
@@ -243,7 +242,7 @@ L  = Lambda * W        = 0.097436 * 29.5886 = 2.8830 patients
 |-------|:-------------:|:--------:|:-------:|:------------:|
 | **M/M/1** | 6.5781 | 67.5118 | 76.5618 | 7.4599 |
 | **M/G/1** | 3.6081 | 37.0303 | 46.0803 | 4.4899 |
-| **G/G/1** | 2.0012 | 20.5386 | 29.5886 | 2.8830 |
+| **G/G/1** | 1.9690 | 20.2077 | 29.2577 | 2.8507 |
 
 ### What each model assumes
 
@@ -261,7 +260,7 @@ L  = Lambda * W        = 0.097436 * 29.5886 = 2.8830 patients
 2. **M/G/1 corrects the service side** by using the real variance. The estimate
    immediately drops from 67.51 to 37.03 minutes.
 
-3. **G/G/1 corrects the arrival side as well.** The estimate drops again to 20.54 minutes.
+3. **G/G/1 corrects the arrival side as well.** The estimate drops again to 20.21 minutes.
 
 4. **The rule of queuing theory:** THE MORE VARIATION A QUEUE HAS, THE LONGER THE WAIT.
    Our clinic has fairly steady service times, so the realistic models predict a shorter
@@ -273,10 +272,10 @@ L  = Lambda * W        = 0.097436 * 29.5886 = 2.8830 patients
 
 | Measure | Actual (data) | M/M/1 | M/G/1 | G/G/1 |
 |---------|:-------------:|:-----:|:-----:|:-----:|
-| Average wait in queue (min) | **54.35** | 67.51 | 37.03 | 20.54 |
-| Average patients in queue | - | 6.58 | 3.61 | 2.00 |
-| Average time in system (min) | - | 76.56 | 46.08 | 29.59 |
-| Average patients in system | - | 7.46 | 4.49 | 2.88 |
+| Average wait in queue (min) | **54.35** | 67.51 | 37.03 | 20.21 |
+| Average patients in queue | - | 6.58 | 3.61 | 1.97 |
+| Average time in system (min) | - | 76.56 | 46.08 | 29.26 |
+| Average patients in system | - | 7.46 | 4.49 | 2.85 |
 
 **Observed facts:**
 - All **20 out of 20** patients had to wait
@@ -474,7 +473,7 @@ beyond the .NET Framework that Windows already includes.
 |-------|----------|---------|
 | **M/M/1** | Lq | Rho^2 / (1 - Rho) |
 | **M/G/1** | Lq | (Lambda^2 * Var(S) + Rho^2) / (2 * (1 - Rho))   *[Pollaczek-Khinchine]* |
-| **G/G/1** | Wq | (Rho / (1 - Rho)) * ((Ca^2 + Cs^2) / 2) * (1/Mu)   *[Kingman]* |
+| **G/G/1** | Lq | Rho^2 * (1+Cs^2) * (Ca^2+Rho^2*Cs^2) / (2*(1-Rho)*(1+Rho^2*Cs^2))   *[Marchal]* |
 | All | Wq | Lq / Lambda   (or Lq = Lambda * Wq) |
 | All | W | Wq + (1 / Mu) |
 | All | L | Lambda * W   *(Little's Law)* |

@@ -1,6 +1,6 @@
 # Queuing Model Simulator - Graphical Version
 
-A Windows desktop application that calculates four single-server and multi-server
+A Windows desktop application that calculates six single-server and multi-server
 queuing models, with a three-step guided interface and animated results.
 
 **Subject:** Modeling and Simulation (MAS)
@@ -13,10 +13,10 @@ queuing models, with a three-step guided interface and animated results.
 
 **Double-click `RUN_SIMULATOR.bat`** in the main project folder.
 
-That is all. If `QueuingSimulator.exe` is missing for any reason, the script rebuilds
+That is all. If `QueuingSimulatorSheet.exe` is missing for any reason, the script rebuilds
 it automatically using the C# compiler that is already inside Windows, then starts it.
 
-You can also double-click `QueuingSimulator.exe` directly.
+You can also double-click `QueuingSimulatorSheet.exe` directly.
 
 ---
 
@@ -39,29 +39,30 @@ If Single Server was chosen:
 |-------|----------|---------|--------------|
 | **M/M/1** | Random (exponential) | Random (exponential) | `Lq = Rho^2 / (1 - Rho)` |
 | **M/G/1** | Random (exponential) | General - uses real variance | Pollaczek-Khinchine |
-| **G/G/1** | General - uses real variance | General - uses real variance | Kingman approximation |
+| **G/G/1** | General - uses real variance | General - uses real variance | Marchal approximation |
 
 If Multi Server was chosen:
 
 | Model | Arrivals | Service | Formula used |
 |-------|----------|---------|--------------|
 | **M/M/c** | Random (exponential) | Random (exponential) | Erlang C |
+| **M/G/c** | Random (exponential) | General | M/M/c wait scaled by service variation |
+| **G/G/c** | General | General | M/M/c wait scaled by arrival and service variation |
 
 ### Screen 3 - Enter the values
 
-The user types only **Lambda** and **Mu**. Everything else is calculated.
+The user types **Lambda** and **Mu**, plus the server count and variation coefficients required by the model.
 
-Two extra boxes appear only when the chosen model actually needs them:
+The extra boxes appear only when the chosen model needs them:
 
 | Box | Appears for | What it means |
 |-----|-------------|---------------|
-| **c** | M/M/c | How many servers share the waiting line |
-| **Cs** | M/G/1 and G/G/1 | Variation of the service times |
-| **Ca** | G/G/1 only | Variation of the arrival times |
+| **c** | M/M/c, M/G/c and G/G/c | How many servers share the waiting line |
+| **Cs** | M/G/1, G/G/1, M/G/c and G/G/c | Variation of the service times |
+| **Ca** | G/G/1 and G/G/c | Variation of the arrival times |
 
-Leaving Ca and Cs at **1.0** makes those models give exactly the same answer as M/M/1,
-because an exponential distribution always has C = 1. That is a useful check to show
-the teacher: it proves the formulas are implemented correctly.
+With Ca and Cs at **1.0**, the general models match M/M/1 for one server and
+M/M/c for multiple servers, because an exponential distribution has C = 1.
 
 ---
 
@@ -113,9 +114,10 @@ Var(S) = (Cs x (1/Mu))^2
 Lq     = (Lambda^2 x Var(S) + Rho^2) / (2 x (1 - Rho))
 ```
 
-### G/G/1  (Kingman approximation)
+### G/G/1  (Marchal approximation)
 ```
-Wq = (Rho / (1 - Rho)) x ((Ca^2 + Cs^2) / 2) x (1 / Mu)
+Lq = Rho^2 x (1 + Cs^2) x (Ca^2 + Rho^2 x Cs^2)
+     / (2 x (1 - Rho) x (1 + Rho^2 x Cs^2))
 ```
 
 ### M/M/c  (Erlang C)
@@ -126,6 +128,13 @@ C   = (a^c / (c! x (1 - Rho))) x P0            <- Erlang C
 Lq  = C x Rho / (1 - Rho)
 ```
 
+### M/G/c and G/G/c  (approximations)
+```
+Wq(M/G/c) = Wq(M/M/c) x (1 + Cs^2) / 2
+Wq(G/G/c) = Wq(M/M/c) x (Ca^2 + Cs^2) / 2
+Lq = Lambda x Wq
+```
+
 ---
 
 ## 5. Files
@@ -134,7 +143,7 @@ Lq  = C x Rho / (1 - Rho)
 |------|------------|
 | `gui/QueuingEngine.cs` | All the mathematics. No interface code at all. |
 | `gui/MainWindow.cs` | The whole user interface and the animations. |
-| `QueuingSimulator.exe` | The compiled program. |
+| `QueuingSimulatorSheet.exe` | The compiled program. |
 | `RUN_SIMULATOR.bat` | Double-click this to run, rebuilds if needed. |
 
 The two source files are kept separate on purpose, so the formulas are easy to find
@@ -150,8 +159,8 @@ The engine was checked against an independent set of calculations:
 - **G/G/1 with Ca = Cs = 1** gives exactly the same answer as M/M/1
 - **M/M/c with c = 1** gives exactly the same answer as M/M/1
 - **Erlang C** was cross-checked using two different forms of the formula
-- **Little's Law** (`L = Lambda x W`) holds for all four models
-- `Lq = Lambda x Wq` holds for all four models
+- **Little's Law** (`L = Lambda x W`) holds for all six models
+- `Lq = Lambda x Wq` holds for all six models
 - Unstable input (Rho >= 1) is caught and explained, never silently wrong
 - Zero or negative input is rejected with a clear message
 - M/M/c with 50 servers still computes without overflowing

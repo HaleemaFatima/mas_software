@@ -21,7 +21,7 @@ data -> chi-square test -> six queuing models -> simulation -> comparison
 | **Data** | Edit the table, upload or download CSV, see Lambda, Mu, Ca, Cs and histograms |
 | **Chi-square** | Test Poisson (times or counts), Uniform or Normal, with the full table |
 | **Models** | M/M/1, M/G/1, G/G/1, M/M/c, M/G/c, G/G/c with step-by-step working |
-| **Simulation** | With or without priority; LCG random numbers or dataset replay; customer table, event log, Gantt chart, graphs (wait, inter-arrival vs time, turnaround, queue length), animated replay |
+| **Simulation** | With or without priority; built-in random numbers, LCG, or dataset replay; customer table, event log, Gantt chart, graphs (wait, inter-arrival vs time, turnaround, queue length), animated replay |
 | **Compare** | Simulation against the formula, with 95% confidence intervals |
 
 | Part | Technology |
@@ -85,11 +85,13 @@ dotnet run --no-launch-profile --urls http://localhost:5199
    is below the critical value, H0 is accepted (statistically, "not rejected").
    A warning appears when expected counts are below 5.
 3. **Models:** M means Poisson arrivals or exponential service; G means any
-   distribution. `c` is the number of servers. Click **Calculate**.
-4. **Simulation:** choose **Random numbers** or **Replay the dataset**, then **Run
+   distribution. Enter arrival variance (sigma a squared), service variance
+   (sigma s squared), and `c`, the number of servers. Click **Calculate**.
+4. **Simulation:** choose **Random numbers**, **LCG**, or **Replay dataset**, then **Run
    simulation**. Press **Play simulation** above the Gantt chart to watch it.
-5. **Compare:** the model is chosen from your settings, for example Poisson arrivals
-   with Normal service is M/G/1.
+5. **Compare:** choose Exponential, Uniform, or Normal durations independently for arrivals and service. Enter native
+   parameters; the app calculates moments, CDF tables, charts, and the model label.
+   Poisson event counts remain separate in the Chi-square screen.
 
 | Symbol | Meaning |
 |---|---|
@@ -162,12 +164,20 @@ npm run build
 | POST `/api/csv`, `/api/analyse` | Read a CSV; calculate Lambda, Mu, Ca, Cs |
 | POST `/api/chi` | Chi-square test |
 | POST `/api/models`, `/api/curve` | Six models; wait against utilisation |
-| POST `/api/simulate`, `/api/replay` | Random simulation; dataset replay |
+| POST `/api/distribution`, `/api/classify` | Distribution moments, PDF/CDF tables and queueing classification |
+| POST `/api/poisson-cdf` | Poisson event-count PMF and CDF (separate from durations) |
+| POST `/api/simulate-random`, `/api/simulate`, `/api/replay` | Built-in RNG, LCG, and dataset replay |
 | POST `/api/compare` | Simulation against formula |
 | POST `/api/histogram` | Histogram counts |
 
 Wrong input returns status 400 with `{ "error": "message" }`. Request formats are the
 records at the end of `Program.cs`.
+
+Simulation requests now accept native time parameters: `rate` for exponential,
+`min` and `max` for uniform, `mean` and `sd` for ordinary normal, or
+`constant` for deterministic durations. The older `poisson` kind remains an alias
+for exponential duration sampling, and older `mean`/`cv` requests are translated
+where possible. Poisson event counts use `/api/poisson-cdf` and the Chi-square tab.
 
 ### Methods
 
@@ -177,8 +187,9 @@ records at the end of `Program.cs`.
 | M/G/1 | Pollaczek-Khinchine, exact |
 | G/G/1 | Marchal approximation (course notes) |
 | M/G/c, G/G/c | Wq(M/M/c) x (Ca^2 + Cs^2) / 2, approximation (course notes) |
-| Random numbers | LCG: X(n+1) = (aX + c) mod m |
-| Times | Poisson (exponential times), Uniform, Normal |
+| Random numbers | Built-in PRNG with separate auto-seeded streams |
+| LCG | X(n+1) = (aX + c) mod m |
+| Times | Exponential, Uniform, ordinary Normal |
 | DES | Event list, one queue, c servers; FCFS or non-preemptive priority (1 = highest) |
 
 ### Deployment
@@ -207,8 +218,6 @@ animations, 23 automated tests.
 - The sample has only 20 customers, so chi-square expected counts fall below 5.
 - The origin of the sample data is not confirmed. Do not describe it as observed data
   until it is.
-- Normal times below 0 become 0, which shifts averages when Ca or Cs is large.
+- Normal uses its ordinary moments and CDF; a sampled negative duration gives a validation error.
 - The formulas assume a steady state; seven sample customers arrive before opening time.
-- The older Excel workbook, Word report and `gui/` app use Kingman for G/G/1, so their
-  G/G/1 results differ.
 - Paths in the README files of the older versions may be out of date.

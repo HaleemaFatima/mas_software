@@ -41,16 +41,16 @@ W  (M/G/1),Wq + (1 / Mu),37.0303 + 9.05,46.0803,min = 0.77 hrs
 L  (M/G/1),Lambda * W,0.097436 * 46.0803,4.4899,patients
 ,,,,
 MODEL 3: G/G/1 (general arrival + general service),,,,
-Formula used,Kingman approximation,-,-,
-Wq (G/G/1),(Rho/(1-Rho)) * ((Ca^2+Cs^2)/2) * (1/Mu),(7.4598) * (0.3042) * 9.05,20.5386,min = 0.34 hrs
-Lq (G/G/1),Lambda * Wq,0.097436 * 20.5386,2.0012,patients
-W  (G/G/1),Wq + (1 / Mu),20.5386 + 9.05,29.5886,min = 0.49 hrs
-L  (G/G/1),Lambda * W,0.097436 * 29.5886,2.8830,patients
+Formula used,Marchal approximation,-,-,
+Wq (G/G/1),Lq / Lambda,1.968954 / 0.097436,20.2077,min = 0.34 hrs
+Lq (G/G/1),Rho^2*(1+Cs^2)*(Ca^2+Rho^2*Cs^2)/(2*(1-Rho)*(1+Rho^2*Cs^2)),-,1.9690,patients
+W  (G/G/1),Wq + (1 / Mu),20.2077 + 9.05,29.2577,min = 0.49 hrs
+L  (G/G/1),Lambda * W,0.097436 * 29.2577,2.8507,patients
 ,,,,
 MODEL COMPARISON,,,,
 M/M/1 - Wq,-,-,67.5118,min
 M/G/1 - Wq,-,-,37.0303,min
-G/G/1 - Wq,-,-,20.5386,min
+G/G/1 - Wq,-,-,20.2077,min
 Actual observed avg wait,Total Wait / n,1087 / 20,54.35,min
 ,,,,
 OBSERVED (from actual data),,,,

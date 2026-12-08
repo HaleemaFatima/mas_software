@@ -7,6 +7,98 @@ public class CoreTests
     static readonly double[] Arr = { 430, 438, 441, 452, 455, 470, 478, 480, 486, 501, 504, 512, 527, 531, 546, 563, 566, 589, 597, 625 };
     static readonly double[] Svc = { 10, 6, 13, 5, 9, 7, 12, 6, 10, 8, 14, 5, 9, 11, 7, 13, 6, 10, 8, 12 };
 
+    [Fact]
+    public void UniformDistributionUsesNativeBounds()
+    {
+        var d = DurationDistribution.From(new TimeSetting("uniform", Min: 2, Max: 8));
+        Assert.Equal(5, d.Statistics.Mean, 10);
+        Assert.Equal(3, d.Statistics.Variance, 10);
+        Assert.Equal(0, d.Cdf(2), 10);
+        Assert.Equal(.5, d.Cdf(5), 10);
+        Assert.Equal(1, d.Cdf(8), 10);
+        Assert.Equal(5, d.Sample(.5), 10);
+        var lcg = new Lcg(31415);
+        Assert.InRange(Enumerable.Range(0, 30000).Average(_ => d.Sample(lcg.Next().R)), 4.94, 5.06);
+    }
+
+    [Fact]
+    public void ExponentialDistributionUsesRate()
+    {
+        var d = DurationDistribution.From(new TimeSetting("exponential", Rate: .2));
+        Assert.Equal(5, d.Statistics.Mean, 10);
+        Assert.Equal(25, d.Statistics.Variance, 10);
+        Assert.Equal(5, d.Statistics.StandardDeviation, 10);
+        Assert.Equal(.63212056, d.Cdf(5), 8);
+        Assert.Equal(5, d.Sample(1 - Math.Exp(-1)), 10);
+        var lcg = new Lcg(27182);
+        Assert.InRange(Enumerable.Range(0, 30000).Average(_ => d.Sample(lcg.Next().R)), 4.88, 5.12);
+    }
+
+    [Fact]
+    public void PoissonCountsStaySeparateFromDurations()
+    {
+        var view = CountDistribution.Poisson(3);
+        Assert.Equal(.04978707, view.Rows[0].Probability, 8);
+        Assert.Equal(.19914827, view.Rows[1].Cumulative, 8);
+        Assert.Equal(.42319008, view.Rows[2].Cumulative, 8);
+        Assert.Equal(1, view.Rows.Sum(x => x.Probability), 9);
+        Assert.Equal(1, view.Rows[^1].RandomUpper, 9);
+    }
+
+    [Fact]
+    public void OrdinaryNormalCdfAndNegativeDurationValidation()
+    {
+        var d = DurationDistribution.From(new TimeSetting("normal", Mean: 10, Sd: 2));
+        Assert.Equal(.5, d.Cdf(10), 10);
+        Assert.Equal(.000000286651571879193, d.Cdf(0), 10);
+        Assert.Equal(4, d.Statistics.Variance, 10);
+        Assert.Equal(10, d.Sample(.5), 7);
+        var lcg = new Lcg(12345);
+        double[] samples = Enumerable.Range(0, 30000).Select(_ => d.Sample(lcg.Next().R)).ToArray();
+        Assert.InRange(samples.Average(), d.Statistics.Mean - .08, d.Statistics.Mean + .08);
+        var nearZero = DurationDistribution.From(new TimeSetting("normal", Mean: 1, Sd: 2));
+        Assert.Equal(1, nearZero.Statistics.Mean, 10);
+        Assert.Equal(4, nearZero.Statistics.Variance, 10);
+        Assert.True(nearZero.Cdf(0) > 0);
+        Assert.Contains("negative duration", Assert.Throws<ArgumentException>(() => nearZero.Sample(.1)).Message);
+        Assert.Equal(1, nearZero.Sample(.5), 9);
+    }
+
+    [Fact]
+    public void DistributionTablesIncludeTailsWithoutNormalizing()
+    {
+        foreach (var d in new[] {
+            DurationDistribution.From(new TimeSetting("uniform", Min: 2, Max: 8)),
+            DurationDistribution.From(new TimeSetting("normal", Mean: 10, Sd: 2)),
+            DurationDistribution.From(new TimeSetting("exponential", Rate: .2)),
+            DurationDistribution.From(new TimeSetting("deterministic", Constant: 4)) })
+        {
+            var rows = d.View().Rows;
+            Assert.Equal(1, rows.Sum(x => x.Probability), 9);
+            Assert.Equal(1, rows[^1].Cumulative, 9);
+            Assert.Equal(0, rows[0].RandomLower, 9);
+            for (int i = 1; i < rows.Length; i++)
+            {
+                Assert.True(rows[i].Cumulative >= rows[i - 1].Cumulative);
+                Assert.Equal(rows[i - 1].RandomUpper, rows[i].RandomLower, 10);
+            }
+        }
+    }
+
+    [Fact]
+    public void NativeSettingsValidateAndSeedsRepeat()
+    {
+        Assert.Throws<ArgumentException>(() => DurationDistribution.From(new TimeSetting("uniform", Min: 8, Max: 2)));
+        Assert.Throws<ArgumentException>(() => DurationDistribution.From(new TimeSetting("normal", Mean: 10, Sd: 0)));
+        Assert.Throws<ArgumentException>(() => DurationDistribution.From(new TimeSetting("exponential", Rate: 0)));
+        Assert.Throws<ArgumentException>(() => DurationDistribution.From(new TimeSetting("deterministic", Constant: 0)));
+        var a = new TimeSetting("uniform", Min: 2, Max: 8);
+        var s = new TimeSetting("normal", Mean: 10, Sd: 2);
+        var first = Generator.Generate(20, a, s, new Lcg(12345), new Lcg(98765));
+        var second = Generator.Generate(20, a, s, new Lcg(12345), new Lcg(98765));
+        Assert.Equal(first, second);
+    }
+
     // ----- Worked examples from the course notes -----
     [Fact]
     public void Notes1_MM1()
@@ -121,15 +213,16 @@ public class CoreTests
     }
 
     [Fact]
-    public void Normal_HasRequestedMeanAndCv()
+    public void Normal_UsesOrdinaryMoments()
     {
-        Assert.Equal(9, Formulas.NormalTime(9, .2, .5), 9);
-        Assert.Equal(9 + 1.8 * 1.959964, Formulas.NormalTime(9, .2, .975), 4);
-        Assert.Equal(0, Formulas.NormalTime(9, 1, .01));
+        var distribution = DurationDistribution.From(new TimeSetting("normal", Mean: 9, Sd: 1.8));
+        Assert.Equal(distribution.Quantile(.5), Formulas.NormalTime(9, .2, .5), 9);
+        Assert.Contains("negative duration", Assert.Throws<ArgumentException>(() => Formulas.NormalTime(9, 1, .01)).Message);
         var g = new Lcg(12345);
         var x = Enumerable.Range(0, 200000).Select(_ => Formulas.NormalTime(9, .2, g.Next().R)).ToArray();
         double mean = x.Average(), sd = Math.Sqrt(x.Average(v => (v - mean) * (v - mean)));
-        Assert.InRange(mean, 8.98, 9.02); Assert.InRange(sd / mean, .198, .202);
+        Assert.InRange(mean, distribution.Statistics.Mean - .02, distribution.Statistics.Mean + .02);
+        Assert.InRange(sd, distribution.Statistics.StandardDeviation - .02, distribution.Statistics.StandardDeviation + .02);
     }
 
     // ----- Simulation -----
@@ -178,6 +271,32 @@ public class CoreTests
         var p = Generator.Priorities(4500, new(3, new(12345)));
         foreach (int level in new[] { 1, 2, 3 }) Assert.InRange(p.Count(x => x.Priority == level), 1400, 1600);
         Assert.Throws<ArgumentException>(() => Generator.Priorities(10, new(1, new(1))));
+    }
+
+    [Fact]
+    public void BuiltInStreamsAreRepeatableAndPriorityIndependent()
+    {
+        var arrival = new TimeSetting("exponential", Rate: .2);
+        var service = new TimeSetting("uniform", Min: 2, Max: 8);
+        var first = Generator.GenerateRandom(100, arrival, service, new Random(11), new Random(22));
+        var priorities = Generator.RandomPriorities(100, 3, new Random(33));
+        var second = Generator.GenerateRandom(100, arrival, service, new Random(11), new Random(22));
+        Assert.Equal(first, second);
+        Assert.All(first, x => Assert.Equal(-1, x.XArrival));
+        Assert.All(priorities, x => Assert.InRange(x.Priority, 1, 3));
+        Assert.Equal(first.Select(x => x.Arrival), second.Select(x => x.Arrival));
+        Assert.Equal(first.Select(x => x.Service), second.Select(x => x.Service));
+    }
+
+    [Fact]
+    public void LcgStreamsRemainReproducible()
+    {
+        var a = new TimeSetting("exponential", Rate: .2);
+        var s = new TimeSetting("uniform", Min: 2, Max: 8);
+        var first = Generator.Generate(100, a, s, new Lcg(12345), new Lcg(987654321));
+        var second = Generator.Generate(100, a, s, new Lcg(12345), new Lcg(987654321));
+        Assert.Equal(first, second);
+        Assert.All(first, x => Assert.True(x.XArrival >= 0));
     }
 
     [Fact]
@@ -241,8 +360,8 @@ public class CoreTests
     [Fact]
     public void Compare_MatchesFormulaForMG1()
     {
-        var f = QueuingModels.MG1(.06, .1, .3);
-        var rows = Generator.Compare(f, 20, 5000, new("poisson", 1 / .06, 1), new("normal", 10, .3), new(12345), new(987654321));
+        var f = QueuingModels.MG1(.06, .1, .2);
+        var rows = Generator.Compare(f, 20, 5000, new("poisson", 1 / .06, 1), new("normal", 10, .2), new(12345), new(987654321));
         Assert.InRange(rows.Single(x => x.Measure == "Wq").DifferencePercent, -6, 6);
     }
 
