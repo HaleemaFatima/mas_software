@@ -81,8 +81,10 @@ dotnet run --no-launch-profile --urls http://localhost:5199
    07:18,6
    ```
 
-2. **Chi-square:** choose a distribution and data, then **Run test**. If the statistic
-   is below the critical value, H0 is accepted (statistically, "not rejected").
+2. **Chi-square:** choose a distribution and data, then **Run test**. The test uses
+   up to the first 20 dataset rows (giving 19 inter-arrival times when 20 rows are
+   present) or the first 20 pasted values. If the statistic is below the critical
+   value, H0 is accepted (statistically, "not rejected").
    A warning appears when expected counts are below 5.
 3. **Models:** M means Poisson arrivals or exponential service; G means any
    distribution. Enter arrival variance (sigma a squared), service variance

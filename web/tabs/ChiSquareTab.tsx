@@ -15,6 +15,7 @@ const DISTRIBUTIONS: [string, string][] = [
   ["normal", "Normal"],
 ];
 const NAMES: Record<string, string> = { exponential: "Poisson (exponential times)", poisson: "Poisson (counts)", uniform: "Uniform", normal: "Normal" };
+const CHI_ROW_LIMIT = 20;
 
 // "1, 2; 3" -> [1, 2, 3]
 const toNumbers = (text: string) => text.split(/[\s,;]+/).filter(Boolean).map(Number);
@@ -39,10 +40,11 @@ export function ChiSquareTab({ data }: { data: Data }) {
 
   // The values to test
   function chosenValues() {
-    if (kind === "poisson") return data.arrivals;
-    if (form.source === "gaps") return data.arrivals.slice(1).map((x, i) => x - data.arrivals[i]);
-    if (form.source === "service") return data.service;
-    return toNumbers(form.paste);
+    const arrivals = data.arrivals.slice(0, CHI_ROW_LIMIT);
+    if (kind === "poisson") return arrivals;
+    if (form.source === "gaps") return arrivals.slice(1).map((x, i) => x - arrivals[i]);
+    if (form.source === "service") return data.service.slice(0, CHI_ROW_LIMIT);
+    return toNumbers(form.paste).slice(0, CHI_ROW_LIMIT);
   }
 
   async function run(auto = false) {
@@ -94,6 +96,9 @@ export function ChiSquareTab({ data }: { data: Data }) {
         {kind !== "poisson" && form.source === "paste" && (
           <textarea aria-label="Values" rows={5} value={form.paste} onChange={(e) => set("paste")(e.target.value)} placeholder="6.12, 5.43, 8.37 ..." />
         )}
+        <p className="note">{kind !== "poisson" && form.source === "paste"
+          ? `Chi-square uses the first ${CHI_ROW_LIMIT} pasted values.`
+          : `Chi-square uses the first ${Math.min(data.arrivals.length, CHI_ROW_LIMIT)} dataset rows${form.source === "gaps" && kind !== "poisson" ? " (one fewer inter-arrival time)" : ""}.`}</p>
         {loader}
         <button onClick={() => run()}>Run test</button>
         <ErrorBox text={error} />
